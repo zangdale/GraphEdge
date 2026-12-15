@@ -1,0 +1,6 @@
+/bin/graphedge
+/data/*.db
+/data/*.db-*
+/config.json
+*.exe
+bin/*

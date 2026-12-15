@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>节点详情</title>
+  <link rel="stylesheet" href="/static/vis-network/vis-network.min.css" />
+  <style>
+    :root { --bg:#f3efe6; --ink:#1c1917; --muted:#6b6258; --line:#d9d0c3; --card:#fffdf8; --accent:#8b3a2f; }
+    body { margin:0; font-family:"IBM Plex Sans","Noto Sans SC",sans-serif; background:var(--bg); color:var(--ink); }
+    header { padding:28px 32px 16px; border-bottom:1px solid var(--line); background:#1f2a24; color:#f6f1e8; }
+    header nav a { color:#e8d7c4; margin-right:16px; font-size:13px; text-decoration:none; }
+    header nav a.active { color:#fffdf8; border-bottom:2px solid #fffdf8; }
+    header h1 { margin:8px 0 6px; font-size:22px; }
+    header p { margin:0; color:#c9c0b4; font-size:13px; }
+    header p a { color:#e8d7c4; }
+    .wrap { padding:20px 32px 48px; }
+    .bar { display:flex; gap:10px; flex-wrap:wrap; align-items:center; background:var(--card); border:1px solid var(--line); padding:12px; margin-bottom:16px; }
+    input, select, button { height:36px; border:1px solid var(--line); padding:0 10px; }
+    button { background:var(--accent); color:#fff; cursor:pointer; border-color:var(--accent); }
+    #graph { height:420px; border:1px solid var(--line); background:#fffdf8; margin-bottom:16px; }
+    table { width:100%; border-collapse:collapse; background:var(--card); font-size:13px; }
+    th, td { border-bottom:1px solid var(--line); padding:8px 10px; text-align:left; }
+    .node-link { color:var(--accent); text-decoration:none; }
+    .warn { color:var(--accent); font-size:13px; margin-bottom:8px; }
+    body.modal-open { overflow:hidden; }
+    .tag { display:inline-block; padding:1px 6px; font-size:11px; border:1px solid var(--line); margin:0 4px 4px 0; }
+    .modal { position:fixed; inset:0; z-index:1000; display:flex; align-items:center; justify-content:center; padding:24px; }
+    .modal.hidden { display:none; }
+    .modal-backdrop { position:absolute; inset:0; background:rgba(28,25,23,.45); }
+    .modal-panel {
+      position:relative; width:min(440px,100%); max-height:85vh; overflow:auto;
+      background:var(--card); border:1px solid var(--line); padding:18px 20px;
+      box-shadow:0 12px 40px rgba(0,0,0,.12);
+    }
+    .modal-panel h2 { margin:0 0 10px; font-size:16px; }
+    .edge-meta { font-size:13px; line-height:1.55; margin-bottom:12px; color:var(--ink); }
+    .edge-meta dt { color:var(--muted); font-size:11px; margin-top:10px; }
+    .edge-meta dd { margin:0 4px 0 0; }
+    pre.props-json {
+      margin:0; padding:10px; font-size:11px; font-family:"IBM Plex Mono",monospace;
+      background:#f8f4ec; border:1px solid var(--line); overflow:auto; max-height:200px;
+      white-space:pre-wrap; word-break:break-all;
+    }
+    .modal-actions { display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap; margin-top:14px; }
+    button.ghost { background:#fff; color:var(--ink); border:1px solid var(--line); }
+    button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+    .modal-actions a.btn-link {
+      display:inline-flex; align-items:center; height:36px; padding:0 12px; font-size:14px;
+      text-decoration:none; color:var(--ink); border:1px solid var(--line); background:#fff;
+    }
+    .modal-actions a.btn-link.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  </style>
+</head>
+<body>
+  <header>
+    {{template "mainnav" .}}
+    <h1 id="title">节点</h1>
+    <p><a href="/">← 返回边列表</a> · 单击<strong>边</strong>/<strong>节点</strong>打开详情；双击节点切换为中心；下方表格可点链接跳转</p>
+  </header>
+  <div class="wrap">
+    <form class="bar" id="opts">
+      <label>depth <input type="number" id="depth" value="1" min="1" max="3" style="width:56px" /></label>
+      <label>max_edges <input type="number" id="max_edges" value="200" min="1" max="2000" style="width:72px" /></label>
+      <input id="filter-relation" placeholder="relation 过滤" />
+      <input id="filter-tag" placeholder="tag 过滤" />
+      <button type="submit">刷新子图</button>
+    </form>
+    <div class="warn" id="warn"></div>
+    <div id="graph"></div>
+    <h3>子图边</h3>
+    <div id="edges-table"></div>
+  </div>
+
+  <div id="edge-modal" class="modal hidden" aria-hidden="true">
+    <div class="modal-backdrop" data-close="1"></div>
+    <div class="modal-panel" role="dialog" aria-labelledby="edge-modal-title">
+      <h2 id="edge-modal-title">边详情</h2>
+      <dl class="edge-meta" id="edge-modal-body"></dl>
+      <div class="modal-actions">
+        <a class="btn-link" id="edge-modal-from" href="#">from 子图</a>
+        <a class="btn-link" id="edge-modal-to" href="#">to 子图</a>
+        <button type="button" class="ghost" id="edge-modal-close">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="node-modal" class="modal hidden" aria-hidden="true">
+    <div class="modal-backdrop" data-close="1"></div>
+    <div class="modal-panel" role="dialog" aria-labelledby="node-modal-title">
+      <h2 id="node-modal-title">节点</h2>
+      <dl class="edge-meta" id="node-modal-body"></dl>
+      <div class="modal-actions">
+        <button type="button" class="primary" id="node-modal-go">进入该节点子图</button>
+        <button type="button" class="ghost" id="node-modal-close">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/vis-network/vis-network.min.js"></script>
+  <script>
+    const params = new URLSearchParams(location.search);
+    const center = params.get("node") || "";
+    const entityURL = (n) => "/graph-edges/entity?node=" + encodeURIComponent(n);
+    document.getElementById("title").textContent = center ? ("节点 · " + center) : "节点（缺少 node 参数）";
+    let network = null;
+    const edgeMap = new Map();
+    let subgraphEdges = [];
+    const edgeModal = document.getElementById("edge-modal");
+    const nodeModal = document.getElementById("node-modal");
+    let nodeModalTarget = "";
+
+    function edgeFrom(e) {
+      if (!e || typeof e !== "object") return "";
+      const v = e["from"] ?? e["from_node"];
+      return typeof v === "string" ? v : String(v ?? "");
+    }
+    function edgeTo(e) {
+      if (!e || typeof e !== "object") return "";
+      const v = e["to"] ?? e["to_node"];
+      return typeof v === "string" ? v : String(v ?? "");
+    }
+
+    function anyModalOpen() {
+      return !edgeModal.classList.contains("hidden") || !nodeModal.classList.contains("hidden");
+    }
+    function setModalOpen(open) {
+      if (open) document.body.classList.add("modal-open");
+      else if (!anyModalOpen()) document.body.classList.remove("modal-open");
+    }
+    function closeEdgeModal() {
+      edgeModal.classList.add("hidden");
+      edgeModal.setAttribute("aria-hidden", "true");
+      setModalOpen(false);
+    }
+    function closeNodeModal() {
+      nodeModal.classList.add("hidden");
+      nodeModal.setAttribute("aria-hidden", "true");
+      nodeModalTarget = "";
+      setModalOpen(false);
+    }
+    function closeAllModals() {
+      closeEdgeModal();
+      closeNodeModal();
+    }
+    function nodeStatsInSubgraph(nodeId) {
+      let outN = 0, inN = 0;
+      for (const e of subgraphEdges) {
+        const f = edgeFrom(e), t = edgeTo(e);
+        if (f === nodeId) outN++;
+        if (t === nodeId) inN++;
+      }
+      return { outN, inN, total: outN + inN };
+    }
+    function openNodeModal(nodeId) {
+      closeEdgeModal();
+      nodeModalTarget = nodeId;
+      const st = nodeStatsInSubgraph(nodeId);
+      document.getElementById("node-modal-title").textContent = "节点 · " + nodeId;
+      document.getElementById("node-modal-body").innerHTML = `
+        <dt>节点 id</dt><dd><code>${esc(nodeId)}</code></dd>
+        <dt>当前页中心</dt><dd>${nodeId === center ? "是" : "否"}</dd>
+        <dt>子图内连接</dt><dd>出边 ${st.outN} · 入边 ${st.inN} · 合计 ${st.total}</dd>`;
+      nodeModal.classList.remove("hidden");
+      nodeModal.setAttribute("aria-hidden", "false");
+      document.body.classList.add("modal-open");
+    }
+    function openEdgeModal(e) {
+      closeNodeModal();
+      const from = edgeFrom(e), to = edgeTo(e);
+      let tags = [];
+      try { tags = JSON.parse(e.tags || "[]"); } catch { /* */ }
+      let propsText = e.props || "{}";
+      try { propsText = JSON.stringify(JSON.parse(propsText), null, 2); } catch { /* */ }
+      const tagsHtml = tags.length
+        ? tags.map((t) => `<span class="tag">${esc(t)}</span>`).join("")
+        : "<span style='color:var(--muted)'>（无）</span>";
+      document.getElementById("edge-modal-title").textContent = "边 #" + e.id + " · " + e.relation;
+      document.getElementById("edge-modal-body").innerHTML = `
+        <dt>from → to</dt><dd>${esc(from)} → ${esc(to)}</dd>
+        <dt>relation</dt><dd>${esc(e.relation)}</dd>
+        <dt>tags</dt><dd>${tagsHtml}</dd>
+        <dt>props</dt><dd><pre class="props-json">${esc(propsText)}</pre></dd>`;
+      document.getElementById("edge-modal-from").href = entityURL(from);
+      document.getElementById("edge-modal-from").textContent = "from · " + from;
+      document.getElementById("edge-modal-to").href = entityURL(to);
+      document.getElementById("edge-modal-to").textContent = "to · " + to;
+      edgeModal.classList.remove("hidden");
+      edgeModal.setAttribute("aria-hidden", "false");
+      document.body.classList.add("modal-open");
+    }
+    edgeModal.querySelectorAll("[data-close]").forEach((el) => el.addEventListener("click", closeEdgeModal));
+    document.getElementById("edge-modal-close").addEventListener("click", closeEdgeModal);
+    nodeModal.querySelectorAll("[data-close]").forEach((el) => el.addEventListener("click", closeNodeModal));
+    document.getElementById("node-modal-close").addEventListener("click", closeNodeModal);
+    document.getElementById("node-modal-go").addEventListener("click", () => {
+      if (nodeModalTarget) location.href = entityURL(nodeModalTarget);
+    });
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape") closeAllModals();
+    });
+    document.getElementById("opts").addEventListener("submit", (e) => { e.preventDefault(); load(); });
+    function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c])); }
+    async function load() {
+      if (!center) return;
+      const q = new URLSearchParams({
+        center,
+        depth: document.getElementById("depth").value || "1",
+        max_edges: document.getElementById("max_edges").value || "200",
+      });
+      const rel = document.getElementById("filter-relation").value.trim();
+      const tag = document.getElementById("filter-tag").value.trim();
+      if (rel) q.set("relation", rel);
+      if (tag) q.set("tag", tag);
+      const res = await fetch("/api/graph-edges/subgraph?" + q.toString());
+      if (!res.ok) { document.getElementById("warn").textContent = "加载失败"; return; }
+      const data = await res.json();
+      document.getElementById("warn").textContent = data.truncated ? "边数已达上限，可增大 max_edges 或减小 depth" : "";
+      renderGraph(data);
+      renderTable(data.edges || []);
+    }
+    function edgeSpringLength(relation) {
+      const text = String(relation || "");
+      return Math.min(320, Math.max(150, 100 + text.length * 12));
+    }
+    function renderGraph(data) {
+      if (typeof vis === "undefined" || !vis.Network) {
+        document.getElementById("warn").textContent = "图组件未加载，请硬刷新页面或重启服务后重试";
+        return;
+      }
+      edgeMap.clear();
+      subgraphEdges = data.edges || [];
+      subgraphEdges.forEach((e) => edgeMap.set(e.id, e));
+      const nodeSet = new Set(data.nodes || []);
+      if (center) nodeSet.add(center);
+      const nodes = [...nodeSet].map((id) => ({
+        id, label: id,
+        shape: "ellipse",
+        margin: 14,
+        widthConstraint: { maximum: 160 },
+        color: id === center ? { background: "#d4a574", border: "#8b3a2f" } : undefined,
+        font: { size: 14 },
+      }));
+      const edges = (data.edges || []).map((e, i) => ({
+        id: e.id,
+        from: edgeFrom(e), to: edgeTo(e), label: e.relation, arrows: "to",
+        length: edgeSpringLength(e.relation),
+        smooth: {
+          enabled: true,
+          type: i % 2 ? "curvedCW" : "curvedCCW",
+          roundness: 0.22,
+        },
+        font: {
+          align: "middle",
+          size: 12,
+          background: "#fffdf8",
+          strokeWidth: 4,
+          strokeColor: "#fffdf8",
+        },
+      }));
+      const container = document.getElementById("graph");
+      if (network) network.destroy();
+      network = new vis.Network(container, { nodes: new vis.DataSet(nodes), edges: new vis.DataSet(edges) }, {
+        nodes: { margin: 14 },
+        edges: {
+          length: 160,
+          font: { align: "middle", size: 12, background: "#fffdf8", strokeWidth: 4, strokeColor: "#fffdf8" },
+          smooth: { enabled: true, type: "dynamic" },
+        },
+        physics: {
+          enabled: true,
+          solver: "forceAtlas2Based",
+          forceAtlas2Based: {
+            gravitationalConstant: -42,
+            centralGravity: 0.008,
+            springLength: 160,
+            springConstant: 0.045,
+            damping: 0.45,
+            avoidOverlap: 1,
+          },
+          stabilization: { iterations: 180, fit: true },
+        },
+        interaction: { hover: true, zoomView: true },
+      });
+      network.on("stabilizationIterationsDone", () => {
+        network.setOptions({ physics: false });
+      });
+      network.on("click", (ev) => {
+        if (ev.edges.length) {
+          const eid = ev.edges[0];
+          const raw = edgeMap.get(eid) ?? edgeMap.get(Number(eid));
+          if (raw) openEdgeModal(raw);
+          return;
+        }
+        if (ev.nodes.length) openNodeModal(String(ev.nodes[0]));
+      });
+      network.on("doubleClick", (ev) => {
+        if (ev.nodes.length) {
+          const id = String(ev.nodes[0]);
+          if (id && id !== center) location.href = entityURL(id);
+        }
+      });
+    }
+    function renderTable(edges) {
+      if (!edges.length) {
+        document.getElementById("edges-table").innerHTML = "<p>暂无关系边</p>";
+        return;
+      }
+      const rows = edges.map((e) => {
+        const f = edgeFrom(e), t = edgeTo(e);
+        return `<tr>
+        <td>${e.id}</td>
+        <td><a class="node-link" href="${entityURL(f)}">${esc(f)}</a></td>
+        <td>${esc(e.relation)}</td>
+        <td><a class="node-link" href="${entityURL(t)}">${esc(t)}</a></td>
+      </tr>`;
+      }).join("");
+      document.getElementById("edges-table").innerHTML = `<table><thead><tr><th>id</th><th>from</th><th>relation</th><th>to</th></tr></thead><tbody>${rows}</tbody></table>`;
+    }
+    if (center) load();
+  </script>
+{{template "footer" .}}
+</body>
+</html>

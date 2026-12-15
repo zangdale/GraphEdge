@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>关系图</title>
+  <style>
+    :root { --bg:#f3efe6; --ink:#1c1917; --muted:#6b6258; --line:#d9d0c3; --card:#fffdf8; --accent:#8b3a2f; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family:"IBM Plex Sans","Noto Sans SC",sans-serif; background:var(--bg); color:var(--ink); }
+    body.modal-open { overflow:hidden; }
+    header { padding:28px 32px 16px; border-bottom:1px solid var(--line); background:#1f2a24; color:#f6f1e8; }
+    header nav { margin:0 0 10px; line-height:1.4; }
+    header nav a { color:#e8d7c4; margin-right:16px; font-size:13px; text-decoration:none; }
+    header nav a.active { color:#fffdf8; border-bottom:2px solid #fffdf8; }
+    header h1 { margin:0 0 6px; font-size:22px; }
+    header p { margin:0; color:#c9c0b4; font-size:13px; }
+    .wrap { padding:20px 32px 48px; }
+    .bar { display:flex; gap:10px; flex-wrap:wrap; align-items:center; background:var(--card); border:1px solid var(--line); padding:12px; margin-bottom:16px; }
+    input, select, button, textarea { border:1px solid var(--line); background:#fff; color:var(--ink); padding:0 10px; font-size:14px; }
+    input, select, button { height:36px; }
+    textarea { min-height:36px; padding:8px 10px; font-family:"IBM Plex Mono",monospace; font-size:12px; }
+    input[type="search"] { min-width:160px; flex:1; }
+    button { cursor:pointer; background:var(--accent); color:#fff; border-color:var(--accent); }
+    button.ghost { background:transparent; color:var(--ink); border-color:var(--line); }
+    button.danger { background:transparent; color:var(--accent); border-color:var(--accent); }
+    button.sm { height:28px; padding:0 8px; font-size:12px; line-height:1; }
+    .meta { color:var(--muted); font-size:13px; margin-bottom:10px; }
+    table { width:100%; border-collapse:collapse; background:var(--card); }
+    th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); font-size:13px; vertical-align:middle; }
+    th { background:#efe8dc; font-weight:600; }
+    th.col-actions { width:108px; text-align:right; }
+    td.col-actions { text-align:right; }
+    .tag { display:inline-block; padding:1px 6px; font-size:11px; border:1px solid var(--line); margin:0 4px 2px 0; }
+    details.bar { display:block; }
+    .empty { padding:40px; text-align:center; color:var(--muted); }
+    .pager { display:flex; gap:8px; align-items:center; margin-top:12px; }
+    .node-cell { display:flex; align-items:center; gap:6px; flex-wrap:wrap; max-width:220px; }
+    .node-name { font-weight:500; word-break:break-all; }
+    a.node-graph {
+      display:inline-flex; align-items:center; gap:3px;
+      height:26px; padding:0 8px; font-size:11px; color:var(--accent);
+      border:1px solid var(--line); border-radius:2px; background:#fff;
+      text-decoration:none; white-space:nowrap;
+    }
+    a.node-graph:hover { border-color:var(--accent); background:#faf6f0; }
+    .relation-pill {
+      display:inline-block; padding:2px 8px; font-size:12px;
+      border:1px solid var(--line); background:#f8f4ec; border-radius:2px;
+    }
+    .props-snippet { font-family:"IBM Plex Mono",monospace; font-size:11px; color:var(--muted); max-width:160px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; display:block; }
+    .row-actions { display:inline-flex; flex-direction:column; gap:4px; align-items:stretch; min-width:72px; }
+    .row-actions button { width:100%; }
+    .modal { position:fixed; inset:0; z-index:1000; display:flex; align-items:center; justify-content:center; padding:24px; }
+    .modal.hidden { display:none; }
+    .modal-backdrop { position:absolute; inset:0; background:rgba(28,25,23,.45); }
+    .modal-panel {
+      position:relative; width:min(480px,100%); max-height:90vh; overflow:auto;
+      background:var(--card); border:1px solid var(--line); padding:20px 22px 18px;
+      box-shadow:0 12px 40px rgba(0,0,0,.12);
+    }
+    .modal-panel h2 { margin:0 0 14px; font-size:17px; font-weight:600; }
+    .modal-panel label { display:block; font-size:12px; color:var(--muted); margin:10px 0 4px; }
+    .modal-panel input, .modal-panel textarea { width:100%; }
+    .modal-panel textarea { min-height:72px; }
+    .modal-actions { display:flex; gap:8px; justify-content:flex-end; margin-top:18px; }
+    .modal-actions button { min-width:72px; }
+    .edge-flow { font-size:12px; color:var(--muted); margin-bottom:8px; line-height:1.5; }
+  </style>
+</head>
+<body>
+  <header>
+    {{template "mainnav" .}}
+    <h1>关系图</h1>
+    <p>独立图存储：节点名为任意字符串。列表中「子图」进入该节点详情与可视化，「编辑」在弹窗中修改边。</p>
+  </header>
+  <div class="wrap">
+    <form class="bar" id="create">
+      <input name="from" placeholder="from" required />
+      <input name="relation" placeholder="relation" required />
+      <input name="to" placeholder="to" required />
+      <input name="tags" placeholder="tags 逗号分隔" style="min-width:120px" />
+      <textarea name="props" placeholder='props JSON' rows="1" style="flex:1;min-width:120px">{}</textarea>
+      <button type="submit">新增边</button>
+    </form>
+    <form class="bar" id="search">
+      <input type="search" id="q" placeholder="全局模糊 q" />
+      <input id="node" placeholder="节点 node" />
+      <select id="direction">
+        <option value="">direction</option>
+        <option value="out">out</option>
+        <option value="in">in</option>
+        <option value="both">both</option>
+      </select>
+      <button type="submit">搜索</button>
+    </form>
+    <details class="bar"><summary>高级筛选</summary>
+      <div class="bar" style="border:none;padding:8px 0 0;margin:0">
+        <input id="filter-from" placeholder="from 精确" />
+        <input id="filter-to" placeholder="to 精确" />
+        <input id="relation" placeholder="relation" />
+        <input id="tag" placeholder="tag" />
+        <input id="from_q" placeholder="from_q" />
+        <input id="to_q" placeholder="to_q" />
+        <input id="relation_q" placeholder="relation_q" />
+        <input id="node_q" placeholder="node_q" />
+        <input id="created_after" placeholder="created_after RFC3339" />
+        <input id="created_before" placeholder="created_before" />
+        <input id="updated_after" placeholder="updated_after" />
+        <input id="updated_before" placeholder="updated_before" />
+      </div>
+    </details>
+    <div class="meta" id="meta">加载中…</div>
+    <div id="table"></div>
+    <div class="pager" id="pager"></div>
+  </div>
+
+  <div id="edit-modal" class="modal hidden" aria-hidden="true">
+    <div class="modal-backdrop" data-close="1"></div>
+    <div class="modal-panel" role="dialog" aria-labelledby="modal-title">
+      <h2 id="modal-title">编辑边</h2>
+      <p class="edge-flow" id="modal-preview"></p>
+      <form id="edit-form">
+        <input type="hidden" id="edit-id" />
+        <label for="edit-from">from</label>
+        <input id="edit-from" required />
+        <label for="edit-relation">relation</label>
+        <input id="edit-relation" required />
+        <label for="edit-to">to</label>
+        <input id="edit-to" required />
+        <label for="edit-tags">tags（逗号分隔）</label>
+        <input id="edit-tags" placeholder="tag1, tag2" />
+        <label for="edit-props">props（JSON 对象）</label>
+        <textarea id="edit-props"></textarea>
+        <div class="modal-actions">
+          <button type="button" class="ghost" id="edit-cancel">取消</button>
+          <button type="submit">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const state = { page: 1 };
+    const modal = document.getElementById("edit-modal");
+    const entityURL = (n) => "/graph-edges/entity?node=" + encodeURIComponent(n);
+
+    function parseTags(s) {
+      return String(s || "").split(/[,，]/).map((x) => x.trim()).filter(Boolean);
+    }
+    function tagsHTML(raw) {
+      try {
+        const arr = JSON.parse(raw || "[]");
+        return (arr || []).map((t) => `<span class="tag">${esc(t)}</span>`).join("") || "<span class='props-snippet'>—</span>";
+      } catch { return ""; }
+    }
+    function edgeFrom(it) {
+      if (!it || typeof it !== "object") return "";
+      const v = it["from"] ?? it["from_node"];
+      return typeof v === "string" ? v : String(v ?? "");
+    }
+    function edgeTo(it) {
+      if (!it || typeof it !== "object") return "";
+      const v = it["to"] ?? it["to_node"];
+      return typeof v === "string" ? v : String(v ?? "");
+    }
+    function nodeCell(name) {
+      const raw = String(name ?? "");
+      const n = esc(raw);
+      return `<div class="node-cell">
+        <span class="node-name" title="${n}">${n}</span>
+        <a class="node-graph" href="${entityURL(raw)}" title="查看该节点的子图与邻接关系">子图</a>
+      </div>`;
+    }
+    function propsSnippet(raw) {
+      const s = String(raw || "{}");
+      return `<span class="props-snippet" title="${escAttr(s)}">${esc(s)}</span>`;
+    }
+
+    function openEditModal(row) {
+      document.getElementById("edit-id").value = row.id;
+      document.getElementById("modal-title").textContent = "编辑边 #" + row.id;
+      document.getElementById("modal-preview").textContent = edgeFrom(row) + " —[" + row.relation + "]→ " + edgeTo(row);
+      document.getElementById("edit-from").value = edgeFrom(row);
+      document.getElementById("edit-relation").value = row.relation;
+      document.getElementById("edit-to").value = edgeTo(row);
+      let tags = [];
+      try { tags = JSON.parse(row.tags || "[]"); } catch { /* */ }
+      document.getElementById("edit-tags").value = tags.join(", ");
+      document.getElementById("edit-props").value = row.props || "{}";
+      modal.classList.remove("hidden");
+      modal.setAttribute("aria-hidden", "false");
+      document.body.classList.add("modal-open");
+      document.getElementById("edit-from").focus();
+    }
+    function closeEditModal() {
+      modal.classList.add("hidden");
+      modal.setAttribute("aria-hidden", "true");
+      document.body.classList.remove("modal-open");
+    }
+    modal.querySelectorAll("[data-close]").forEach((el) => el.addEventListener("click", closeEditModal));
+    document.getElementById("edit-cancel").addEventListener("click", closeEditModal);
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !modal.classList.contains("hidden")) closeEditModal();
+    });
+
+    document.getElementById("edit-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const id = document.getElementById("edit-id").value;
+      let props = document.getElementById("edit-props").value;
+      try { props = JSON.parse(props); } catch { alert("props 须为合法 JSON"); return; }
+      const body = {
+        from: document.getElementById("edit-from").value,
+        relation: document.getElementById("edit-relation").value,
+        to: document.getElementById("edit-to").value,
+        props,
+        tags: parseTags(document.getElementById("edit-tags").value),
+      };
+      const res = await fetch("/api/graph-edges/" + id, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) {
+        alert("保存失败：" + (await res.text()));
+        return;
+      }
+      closeEditModal();
+      load();
+    });
+
+    document.getElementById("search").addEventListener("submit", (e) => { e.preventDefault(); state.page = 1; load(); });
+    document.getElementById("create").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      let props = fd.get("props") || "{}";
+      try { JSON.parse(props); } catch { alert("props 须为 JSON"); return; }
+      const body = {
+        from: fd.get("from"), relation: fd.get("relation"), to: fd.get("to"),
+        props: JSON.parse(props), tags: parseTags(fd.get("tags")),
+      };
+      const res = await fetch("/api/graph-edges", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      if (!res.ok) { document.getElementById("meta").textContent = "新增失败：" + await res.text(); return; }
+      e.target.reset(); e.target.querySelector('[name="props"]').value = "{}";
+      state.page = 1; load();
+    });
+
+    function queryParams() {
+      const fields = [
+        ["q", "q"], ["node", "node"], ["direction", "direction"],
+        ["from", "filter-from"], ["to", "filter-to"],
+        ["relation", "relation"], ["tag", "tag"],
+        ["from_q", "from_q"], ["to_q", "to_q"], ["relation_q", "relation_q"], ["node_q", "node_q"],
+        ["created_after", "created_after"], ["created_before", "created_before"],
+        ["updated_after", "updated_after"], ["updated_before", "updated_before"],
+      ];
+      const p = new URLSearchParams({ page: state.page, page_size: 50 });
+      fields.forEach(([param, id]) => {
+        const v = document.getElementById(id)?.value?.trim();
+        if (v) p.set(param, v);
+      });
+      return p;
+    }
+
+    async function load() {
+      let data;
+      try {
+        const res = await fetch("/api/graph-edges?" + queryParams().toString());
+        if (!res.ok) { document.getElementById("meta").textContent = "加载失败"; return; }
+        data = await res.json();
+      } catch (err) {
+        document.getElementById("meta").textContent = "加载失败";
+        return;
+      }
+      const items = Array.isArray(data.items) ? data.items : [];
+      document.getElementById("meta").textContent = `共 ${data.total || 0} 条 · 第 ${data.page || 1} 页`;
+      if (!items.length) {
+        const msg = (data.total || 0) > 0 ? "有匹配结果但列表为空，请点「搜索」重试或刷新页面" : "无边";
+        document.getElementById("table").innerHTML = `<div class="empty">${msg}</div>`;
+        document.getElementById("pager").innerHTML = "";
+        return;
+      }
+      const rows = items.map((it) => `
+        <tr data-id="${it.id}">
+          <td><code>${it.id}</code></td>
+          <td>${nodeCell(edgeFrom(it))}</td>
+          <td><span class="relation-pill">${esc(it.relation)}</span></td>
+          <td>${nodeCell(edgeTo(it))}</td>
+          <td>${tagsHTML(it.tags)}</td>
+          <td>${propsSnippet(it.props)}</td>
+          <td><small>${esc(it.updated_at || it.created_at)}</small></td>
+          <td class="col-actions">
+            <div class="row-actions">
+              <button type="button" class="ghost sm" data-act="edit">编辑</button>
+              <button type="button" class="danger sm" data-act="del">删除</button>
+            </div>
+          </td>
+        </tr>`).join("");
+      document.getElementById("table").innerHTML = `<table><thead><tr>
+        <th>id</th><th>from</th><th>relation</th><th>to</th><th>tags</th><th>props</th><th>更新</th>
+        <th class="col-actions">操作</th>
+      </tr></thead><tbody>${rows}</tbody></table>`;
+
+      items.forEach((it) => {
+        const tr = document.querySelector(`tr[data-id="${it.id}"]`);
+        if (!tr) return;
+        tr.querySelector('[data-act="edit"]')?.addEventListener("click", () => openEditModal(it));
+        tr.querySelector('[data-act="del"]')?.addEventListener("click", () => delRow(it.id));
+      });
+
+      const page = data.page || 1;
+      const pageSize = data.page_size || 50;
+      const pages = Math.max(1, Math.ceil((data.total || 0) / pageSize));
+      document.getElementById("pager").innerHTML = `
+        <button class="ghost" type="button" ${page <= 1 ? "disabled" : ""} id="prev">上一页</button>
+        <span>${page} / ${pages}</span>
+        <button class="ghost" type="button" ${page >= pages ? "disabled" : ""} id="next">下一页</button>`;
+      document.getElementById("prev")?.addEventListener("click", () => { state.page--; load(); });
+      document.getElementById("next")?.addEventListener("click", () => { state.page++; load(); });
+    }
+
+    async function delRow(id) {
+      if (!confirm("软删除该边？")) return;
+      const res = await fetch("/api/graph-edges/" + id, { method: "DELETE" });
+      if (!res.ok) { document.getElementById("meta").textContent = "删除失败"; return; }
+      load();
+    }
+    function esc(v) { return String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c])); }
+    function escAttr(v) { return esc(v); }
+    load();
+  </script>
+{{template "footer" .}}
+</body>
+</html>

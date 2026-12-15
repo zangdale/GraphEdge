@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MCP</title>
+  <style>
+    :root { --bg:#f3efe6; --ink:#1c1917; --muted:#6b6258; --line:#d9d0c3; --card:#fffdf8; --accent:#8b3a2f; --ok:#2f6b4f; --warn:#9a6b2f; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family:"IBM Plex Sans","Noto Sans SC",sans-serif; background:var(--bg); color:var(--ink); }
+    header { padding:28px 32px 16px; border-bottom:1px solid var(--line); background:#1f2a24; color:#f6f1e8; }
+    header nav { margin:0 0 10px; line-height:1.4; }
+    header nav a { color:#e8d7c4; margin-right:16px; font-size:13px; text-decoration:none; padding-bottom:2px; }
+    header nav a.active { color:#fffdf8; border-bottom:2px solid #fffdf8; }
+    header h1 { margin:0 0 6px; font-size:22px; font-weight:600; }
+    header p { margin:0; color:#c9c0b4; font-size:13px; }
+    .wrap { padding:20px 32px 48px; max-width:1100px; }
+    .panel { background:var(--card); border:1px solid var(--line); padding:16px 18px; margin-bottom:16px; }
+    .panel h2 { margin:0 0 10px; font-size:16px; font-weight:600; }
+    .panel p, .panel li { color:var(--ink); font-size:13px; line-height:1.55; }
+    .panel p { margin:0 0 8px; }
+    .panel ul { margin:0 0 8px; padding-left:18px; }
+    .meta { color:var(--muted); font-size:13px; margin-bottom:10px; }
+    .status { display:inline-block; padding:2px 8px; font-size:12px; border:1px solid var(--line); margin-right:8px; }
+    .status.on { border-color:var(--ok); color:var(--ok); }
+    .status.off { border-color:var(--warn); color:var(--warn); }
+    code, pre { font-family:"IBM Plex Mono",ui-monospace,monospace; font-size:12px; }
+    pre {
+      margin:10px 0 0; padding:12px 14px; overflow:auto;
+      background:#1f2a24; color:#f6f1e8; border:1px solid #314038; white-space:pre-wrap; word-break:break-word;
+    }
+    .bar { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:12px; }
+    input[type="search"] { height:36px; min-width:260px; border:1px solid var(--line); background:#fff; color:var(--ink); padding:0 10px; font-size:14px; }
+    table { width:100%; border-collapse:collapse; background:var(--card); }
+    th, td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--line); font-size:13px; vertical-align:top; }
+    th { font-weight:600; background:#efe8dc; position:sticky; top:0; }
+    .tool-name { font-family:"IBM Plex Mono",ui-monospace,monospace; font-weight:600; white-space:nowrap; }
+    .params { margin:0; padding:0; list-style:none; }
+    .params li { margin:0 0 6px; color:var(--muted); }
+    .params code { color:var(--ink); }
+    .req { color:var(--accent); font-size:11px; margin-left:4px; }
+    .empty { padding:32px; text-align:center; color:var(--muted); }
+    a.inline { color:var(--accent); }
+  </style>
+</head>
+<body>
+  <header>
+    {{template "mainnav" .}}
+    <h1>MCP</h1>
+    <p>Streamable HTTP 接口说明与当前已注册工具列表。鉴权密钥在 <a class="inline" href="/apikeys" style="color:#e8d7c4;">API Key</a> 管理。</p>
+  </header>
+  <div class="wrap">
+    <section class="panel">
+      <h2>使用说明</h2>
+      <p>
+        <span class="status {{if .MCPEnabled}}on{{else}}off{{end}}">HTTP {{if .MCPEnabled}}已启用{{else}}未启用{{end}}</span>
+        <span class="status on">stdio 可用</span>
+        路径 <code>{{.MCPPath}}</code> · HTTP 为 Streamable HTTP
+      </p>
+      <h2 style="margin:18px 0 8px;font-size:15px">Stdio（本地推荐）</h2>
+      <ul>
+        <li>启动：<code>graphedge -config &lt;配置&gt; -mcp-stdio</code>，仅占用 stdin/stdout；不需 API Key。</li>
+        <li>与 HTTP 模式工具集相同（图边 list/get/add/update/remove）。</li>
+      </ul>
+      <pre id="cursor-stdio-config">{
+  "mcpServers": {
+    "graphedge": {
+      "command": "绝对路径/bin/graphedge",
+      "args": ["-config", "绝对路径/bin/config.json", "-mcp-stdio"]
+    }
+  }
+}</pre>
+      <h2 style="margin:18px 0 8px;font-size:15px">Streamable HTTP</h2>
+      <ul>
+        <li>配置 <code>mcp.enabled: true</code> 后挂载端点；客户端 URL 形如 <code>{{.MCPURL}}</code>。</li>
+        <li>鉴权：系统需有启用中的 API Key；请求头 <code>Authorization: Bearer &lt;key&gt;</code>，或直接传 token / <code>?token=</code>。也可配置 <code>mcp.token</code> 作为额外密钥。</li>
+        <li>无可用 API Key 时，MCP 会拒绝全部请求。</li>
+        <li>通用约定：<code>page</code> 默认 1，<code>page_size</code> 默认 50、最大 200；时间字段为 RFC3339。</li>
+      </ul>
+      <pre id="cursor-config">{
+  "mcpServers": {
+    "graphedge-http": {
+      "url": "{{.MCPURL}}",
+      "headers": {
+        "Authorization": "Bearer 你的密钥"
+      }
+    }
+  }
+}</pre>
+    </section>
+
+    <div class="bar">
+      <input type="search" id="q" placeholder="搜索工具名 / 说明 / 参数" />
+      <span class="meta" id="meta">共 {{len .Tools}} 个工具</span>
+    </div>
+    <div id="table">
+      {{if .Tools}}
+      <table>
+        <thead>
+          <tr><th style="width:22%">工具</th><th style="width:38%">说明</th><th>参数</th></tr>
+        </thead>
+        <tbody id="tbody">
+          {{range .Tools}}
+          <tr data-q="{{.Name}} {{.Description}}{{range .Params}} {{.Name}} {{.Description}}{{end}}">
+            <td class="tool-name">{{.Name}}</td>
+            <td>{{.Description}}</td>
+            <td>
+              {{if .Params}}
+              <ul class="params">
+                {{range .Params}}
+                <li><code>{{.Name}}</code>{{if .Required}}<span class="req">必填</span>{{end}} <span>({{.Type}})</span>{{if .Description}} — {{.Description}}{{end}}</li>
+                {{end}}
+              </ul>
+              {{else}}
+              <span class="meta">无参数</span>
+              {{end}}
+            </td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+      {{else}}
+      <div class="empty">暂无已注册工具</div>
+      {{end}}
+    </div>
+  </div>
+  {{template "footer" .}}
+  <script>
+    const q = document.getElementById("q");
+    const meta = document.getElementById("meta");
+    const rows = Array.from(document.querySelectorAll("#tbody tr"));
+    const total = rows.length;
+    function filter() {
+      const kw = (q.value || "").trim().toLowerCase();
+      let n = 0;
+      rows.forEach((tr) => {
+        const hit = !kw || (tr.getAttribute("data-q") || "").toLowerCase().includes(kw);
+        tr.style.display = hit ? "" : "none";
+        if (hit) n++;
+      });
+      meta.textContent = kw ? ("显示 " + n + " / " + total + " 个工具") : ("共 " + total + " 个工具");
+    }
+    q.addEventListener("input", filter);
+  </script>
+</body>
+</html>

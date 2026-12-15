@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>API Key</title>
+  <style>
+    :root { --bg:#f3efe6; --ink:#1c1917; --muted:#6b6258; --line:#d9d0c3; --card:#fffdf8; --accent:#8b3a2f; --ok:#2f6b4f; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family:"IBM Plex Sans","Noto Sans SC",sans-serif; background:var(--bg); color:var(--ink); }
+    body.modal-open { overflow:hidden; }
+    header { padding:28px 32px 16px; border-bottom:1px solid var(--line); background:#1f2a24; color:#f6f1e8; }
+    header nav { margin:0 0 10px; line-height:1.4; }
+    header nav a { color:#e8d7c4; margin-right:16px; font-size:13px; text-decoration:none; padding-bottom:2px; }
+    header nav a.active { color:#fffdf8; border-bottom:2px solid #fffdf8; }
+    header h1 { margin:0 0 6px; font-size:22px; font-weight:600; }
+    header p { margin:0; color:#c9c0b4; font-size:13px; }
+    .wrap { padding:20px 32px 48px; }
+    .bar { display:flex; gap:10px; flex-wrap:wrap; align-items:center; background:var(--card); border:1px solid var(--line); padding:12px; margin-bottom:16px; }
+    input, button { height:36px; border:1px solid var(--line); background:#fff; color:var(--ink); padding:0 10px; font-size:14px; }
+    input[type="search"] { min-width:220px; flex:1; }
+    button { cursor:pointer; background:var(--accent); color:#fff; border-color:var(--accent); }
+    button.ghost { background:transparent; color:var(--ink); border-color:var(--line); }
+    button.danger { background:transparent; color:var(--accent); border-color:var(--accent); }
+    button.sm { height:28px; padding:0 8px; font-size:12px; }
+    .meta { color:var(--muted); font-size:13px; margin-bottom:10px; }
+    table { width:100%; border-collapse:collapse; background:var(--card); }
+    th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); font-size:13px; vertical-align:middle; }
+    th { font-weight:600; background:#efe8dc; position:sticky; top:0; }
+    code { font-family:"IBM Plex Mono",ui-monospace,monospace; font-size:12px; word-break:break-all; }
+    .empty { padding:40px; text-align:center; color:var(--muted); }
+    .pager { display:flex; gap:8px; align-items:center; margin-top:12px; }
+    .row-actions { display:flex; flex-wrap:wrap; gap:6px; }
+    .tag { display:inline-block; padding:1px 6px; font-size:11px; border:1px solid var(--line); }
+    .tag.on { border-color:var(--ok); color:var(--ok); }
+    .modal { position:fixed; inset:0; z-index:1000; display:flex; align-items:center; justify-content:center; padding:24px; }
+    .modal.hidden { display:none; }
+    .modal-backdrop { position:absolute; inset:0; background:rgba(28,25,23,.45); }
+    .modal-panel {
+      position:relative; width:min(480px,100%); max-height:90vh; overflow:auto;
+      background:var(--card); border:1px solid var(--line); padding:20px 22px 18px;
+      box-shadow:0 12px 40px rgba(0,0,0,.12);
+    }
+    .modal-panel h2 { margin:0 0 14px; font-size:17px; font-weight:600; }
+    .modal-panel label { display:block; font-size:12px; color:var(--muted); margin:10px 0 4px; }
+    .modal-panel input { width:100%; }
+    .modal-panel .key-readonly {
+      margin:0 0 8px; padding:10px; font-size:12px; font-family:"IBM Plex Mono",monospace;
+      background:#f8f4ec; border:1px solid var(--line); word-break:break-all;
+    }
+    .modal-hint { font-size:12px; color:var(--muted); margin:8px 0 0; line-height:1.5; }
+    .modal-actions { display:flex; gap:8px; justify-content:flex-end; margin-top:18px; flex-wrap:wrap; }
+    .modal-actions button { min-width:72px; }
+    .modal-error { color:var(--accent); font-size:13px; margin-top:8px; min-height:1.2em; }
+  </style>
+</head>
+<body>
+  <header>
+    {{template "mainnav" .}}
+    <h1>API Key</h1>
+    <p>用于 MCP HTTP：Authorization: Bearer &lt;key&gt;，或 ?token=&lt;key&gt;。无启用中的 Key 时 /mcp 不可用；stdio 模式不需要 Key。</p>
+  </header>
+  <div class="wrap">
+    <div class="bar">
+      <form id="search" style="display:flex;gap:10px;flex:1;flex-wrap:wrap;align-items:center;margin:0;border:none;padding:0;background:transparent">
+        <input type="search" id="q" placeholder="搜索名称 / 描述 / key" />
+        <button type="submit" class="ghost">搜索</button>
+      </form>
+      <button type="button" id="btn-create">创建 API Key</button>
+    </div>
+    <div class="meta" id="meta">加载中…</div>
+    <div id="table"></div>
+    <div class="pager" id="pager"></div>
+  </div>
+
+  <div id="form-modal" class="modal hidden" aria-hidden="true">
+    <div class="modal-backdrop" data-close="1"></div>
+    <div class="modal-panel" role="dialog" aria-labelledby="form-modal-title">
+      <h2 id="form-modal-title">创建 API Key</h2>
+      <form id="key-form">
+        <input type="hidden" id="form-id" value="" />
+        <label for="form-name">名称</label>
+        <input id="form-name" required maxlength="128" autocomplete="off" />
+        <label for="form-desc">描述</label>
+        <input id="form-desc" maxlength="512" autocomplete="off" placeholder="可选" />
+        <div id="form-key-block" class="hidden">
+          <label>Key</label>
+          <p class="key-readonly" id="form-key-display"></p>
+          <p class="modal-hint">编辑时 Key 只读；轮换请用列表中的「轮换 key」。</p>
+        </div>
+        <p class="modal-error" id="form-error"></p>
+        <div class="modal-actions">
+          <button type="button" class="ghost" id="form-cancel">取消</button>
+          <button type="submit" id="form-submit">创建</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    function fmtTZ(v) {
+      const s = String(v ?? "").trim();
+      if (!s) return "";
+      const d = new Date(s);
+      if (Number.isNaN(d.getTime())) return s.length >= 19 ? s.slice(0, 19).replace("T", " ") : s;
+      return d.toLocaleString("zh-CN", { hour12: false });
+    }
+    const state = { page: 1, items: [] };
+    const formModal = document.getElementById("form-modal");
+    const formEl = document.getElementById("key-form");
+    const formId = document.getElementById("form-id");
+    const formName = document.getElementById("form-name");
+    const formDesc = document.getElementById("form-desc");
+    const formKeyBlock = document.getElementById("form-key-block");
+    const formKeyDisplay = document.getElementById("form-key-display");
+    const formError = document.getElementById("form-error");
+    const formTitle = document.getElementById("form-modal-title");
+    const formSubmit = document.getElementById("form-submit");
+
+    function openModal() {
+      formModal.classList.remove("hidden");
+      formModal.setAttribute("aria-hidden", "false");
+      document.body.classList.add("modal-open");
+    }
+    function closeModal() {
+      formModal.classList.add("hidden");
+      formModal.setAttribute("aria-hidden", "true");
+      document.body.classList.remove("modal-open");
+      formError.textContent = "";
+    }
+    function openCreateModal() {
+      formEl.dataset.created = "";
+      formId.value = "";
+      formName.value = "";
+      formDesc.value = "";
+      formName.disabled = false;
+      formDesc.disabled = false;
+      formKeyBlock.classList.add("hidden");
+      formKeyDisplay.textContent = "";
+      formTitle.textContent = "创建 API Key";
+      formSubmit.textContent = "创建";
+      formError.textContent = "";
+      formError.style.color = "";
+      openModal();
+      formName.focus();
+    }
+    function openEditModal(item) {
+      formId.value = item.id;
+      formName.value = item.name || "";
+      formDesc.value = item.description || "";
+      formKeyDisplay.textContent = item.key || "";
+      formKeyBlock.classList.remove("hidden");
+      formTitle.textContent = "编辑 API Key · #" + item.id;
+      formSubmit.textContent = "保存";
+      formError.textContent = "";
+      openModal();
+      formName.focus();
+    }
+
+    document.getElementById("btn-create").addEventListener("click", openCreateModal);
+    document.getElementById("form-cancel").addEventListener("click", closeModal);
+    formModal.querySelectorAll("[data-close]").forEach((el) => el.addEventListener("click", closeModal));
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !formModal.classList.contains("hidden")) closeModal();
+    });
+
+    formEl.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (formEl.dataset.created === "1") {
+        formEl.dataset.created = "";
+        formName.disabled = false;
+        formDesc.disabled = false;
+        formError.style.color = "";
+        closeModal();
+        return;
+      }
+      formError.textContent = "";
+      formError.style.color = "";
+      const name = formName.value.trim();
+      const description = formDesc.value.trim();
+      if (!name) {
+        formError.textContent = "名称必填";
+        return;
+      }
+      const id = formId.value.trim();
+      if (!id) {
+        const res = await fetch("/api/apikeys", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name, description }),
+        });
+        if (!res.ok) {
+          formError.textContent = await res.text();
+          return;
+        }
+        const created = await res.json();
+        formKeyDisplay.textContent = created.key || "";
+        formKeyBlock.classList.remove("hidden");
+        formTitle.textContent = "已创建 · 请妥善保存 Key";
+        formSubmit.textContent = "完成";
+        formName.disabled = true;
+        formDesc.disabled = true;
+        formEl.dataset.created = "1";
+        try { await navigator.clipboard.writeText(created.key || ""); } catch { /* */ }
+        formError.textContent = "已尝试复制到剪贴板";
+        formError.style.color = "var(--ok)";
+        state.page = 1;
+        load();
+        return;
+      }
+      const res = await fetch("/api/apikeys/" + id, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, description }),
+      });
+      if (!res.ok) {
+        formError.textContent = await res.text();
+        return;
+      }
+      closeModal();
+      load();
+    });
+
+    document.getElementById("search").addEventListener("submit", (e) => { e.preventDefault(); state.page = 1; load(); });
+
+    async function load() {
+      let data;
+      try {
+        const params = new URLSearchParams({
+          page: state.page, page_size: 50, q: document.getElementById("q").value,
+        });
+        const res = await fetch("/api/apikeys?" + params.toString());
+        if (!res.ok) {
+          document.getElementById("meta").textContent = "加载失败";
+          return;
+        }
+        data = await res.json();
+      } catch {
+        document.getElementById("meta").textContent = "加载失败";
+        return;
+      }
+      const items = Array.isArray(data.items) ? data.items : [];
+      state.items = items;
+      const total = data.total || 0;
+      const page = data.page || 1;
+      document.getElementById("meta").textContent = `共 ${total} 条 · 第 ${page} 页`;
+      if (!items.length) {
+        const msg = total > 0 ? "有记录但列表渲染失败，请刷新页面" : "还没有 API Key，请点击「创建 API Key」";
+        document.getElementById("table").innerHTML = `<div class="empty">${msg}</div>`;
+        document.getElementById("pager").innerHTML = "";
+        return;
+      }
+      const rows = items.map((it) => `
+        <tr data-id="${it.id}">
+          <td>${esc(it.name)}</td>
+          <td><code>${esc(it.key)}</code></td>
+          <td>${esc(it.description) || "<span style='color:var(--muted)'>—</span>"}</td>
+          <td><span class="tag ${it.enabled ? "on" : ""}">${it.enabled ? "启用" : "停用"}</span></td>
+          <td>${esc(fmtTZ(it.updated_at))}</td>
+          <td>
+            <div class="row-actions">
+              <button type="button" class="ghost sm" data-act="edit">编辑</button>
+              <button type="button" class="ghost sm" data-act="toggle">${it.enabled ? "停用" : "启用"}</button>
+              <button type="button" class="ghost sm" data-act="rotate">轮换 key</button>
+              <button type="button" class="ghost sm" data-act="copy">复制</button>
+              <button type="button" class="danger sm" data-act="del">删除</button>
+            </div>
+          </td>
+        </tr>`).join("");
+      document.getElementById("table").innerHTML = `
+        <table>
+          <thead><tr>
+            <th>名称</th><th>Key</th><th>描述</th><th>状态</th><th>更新时间</th><th></th>
+          </tr></thead>
+          <tbody>${rows}</tbody>
+        </table>`;
+      document.querySelectorAll("tr[data-id]").forEach((tr) => {
+        const id = tr.dataset.id;
+        const item = items.find((x) => String(x.id) === id);
+        tr.querySelectorAll("button[data-act]").forEach((btn) => {
+          btn.addEventListener("click", () => act(id, btn.dataset.act, item));
+        });
+      });
+      const pageSize = data.page_size || 50;
+      const pages = Math.max(1, Math.ceil(total / pageSize));
+      document.getElementById("pager").innerHTML = `
+        <button class="ghost" type="button" ${page <= 1 ? "disabled" : ""} id="prev">上一页</button>
+        <span>${page} / ${pages}</span>
+        <button class="ghost" type="button" ${page >= pages ? "disabled" : ""} id="next">下一页</button>`;
+      document.getElementById("prev")?.addEventListener("click", () => { state.page--; load(); });
+      document.getElementById("next")?.addEventListener("click", () => { state.page++; load(); });
+    }
+    async function act(id, kind, item) {
+      if (kind === "edit") {
+        openEditModal(item);
+        return;
+      }
+      if (kind === "copy") {
+        try {
+          await navigator.clipboard.writeText(item.key);
+          document.getElementById("meta").textContent = "已复制 key";
+        } catch {
+          document.getElementById("meta").textContent = "复制失败";
+        }
+        return;
+      }
+      if (kind === "del") {
+        if (!confirm("删除该 API Key？使用它的客户端会立即失效。")) return;
+        const res = await fetch("/api/apikeys/" + id, { method: "DELETE" });
+        if (!res.ok) { document.getElementById("meta").textContent = "删除失败"; return; }
+        load();
+        return;
+      }
+      const body = { name: item.name, description: item.description || "" };
+      if (kind === "toggle") body.enabled = !item.enabled;
+      if (kind === "rotate") {
+        if (!confirm("轮换后旧 key 立即失效，确定？")) return;
+        body.rotate = true;
+      }
+      const res = await fetch("/api/apikeys/" + id, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) {
+        document.getElementById("meta").textContent = "操作失败：" + await res.text();
+        return;
+      }
+      if (kind === "rotate") {
+        const updated = await res.json();
+        document.getElementById("meta").textContent = "已轮换 key";
+        try { await navigator.clipboard.writeText(updated.key || ""); } catch { /* */ }
+      }
+      load();
+    }
+    function esc(v) {
+      return String(v ?? "").replace(/[&<>"']/g, (c) => ({
+        "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+      }[c]));
+    }
+    load();
+  </script>
+{{template "footer" .}}
+</body>
+</html>

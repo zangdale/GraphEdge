@@ -1,0 +1,14 @@
+{{define "footer"}}
+<style>
+  .app-footer { margin-top:24px; padding:16px 32px 28px; color:#8a8176; font-size:12px; text-align:center; }
+</style>
+<footer class="app-footer">GraphEdge {{.Version}}</footer>
+{{end}}
+{{define "userbar"}}{{end}}
+{{define "mainnav"}}
+<nav>
+  <a {{if eq .Nav "graph-edges"}}class="active" {{end}}href="/">关系图</a>
+  <a {{if eq .Nav "apikeys"}}class="active" {{end}}href="/apikeys">API Key</a>
+  <a {{if eq .Nav "mcp"}}class="active" {{end}}href="/mcp-docs">MCP</a>
+</nav>
+{{end}}

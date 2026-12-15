@@ -1,0 +1,11 @@
+{
+    "listen": ":8080",
+    "mcp": {
+        "enabled": true,
+        "token": ""
+    },
+    "database": {
+        "driver": "sqlite",
+        "dsn": "data/graphedge.db"
+    }
+}
