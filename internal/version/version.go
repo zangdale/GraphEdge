@@ -5,6 +5,12 @@ import (
 	"strings"
 )
 
+// Name 项目名称（对外展示）。
+const Name = "万象图录"
+
+// Slug 命令行、Docker、MCP 配置等英文标识（仓库目录名常为 GraphEdge）。
+const Slug = "graphedge"
+
 // Version 可由 -ldflags -X 注入（CI 短 SHA）；未注入时用构建信息里的 vcs.revision。
 var Version = "dev"
 

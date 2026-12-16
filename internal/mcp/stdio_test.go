@@ -92,7 +92,7 @@ func TestStdioInitialize(t *testing.T) {
 	if resp.Error != nil {
 		t.Fatalf("rpc error: %v", resp.Error)
 	}
-	if resp.Result.ServerInfo.Name != "graphedge" {
+	if resp.Result.ServerInfo.Name != "万象图录" {
 		t.Fatalf("unexpected server name: %q", resp.Result.ServerInfo.Name)
 	}
 

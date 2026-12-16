@@ -33,7 +33,7 @@ func main() {
 	if cfg == nil {
 		os.Exit(1)
 	}
-	slog.Info("graphedge starting", "version", version.Display())
+	slog.Info(version.Name+" starting", "slug", version.Slug, "version", version.Display())
 
 	store, err := db.Open(cfg.Database)
 	if err != nil {

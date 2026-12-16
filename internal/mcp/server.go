@@ -7,10 +7,11 @@ import (
 	mcpserver "github.com/mark3labs/mcp-go/server"
 
 	"gitlab-wscn.awtmt.com/aicoding/graphedge/internal/db"
+	"gitlab-wscn.awtmt.com/aicoding/graphedge/internal/version"
 )
 
 func NewMCPServer(store *db.Store) *mcpserver.MCPServer {
-	s := mcpserver.NewMCPServer("graphedge", "1.0.0",
+	s := mcpserver.NewMCPServer(version.Name, "1.0.0",
 		mcpserver.WithToolCapabilities(true),
 	)
 	addGraphEdgeTools(s, store)

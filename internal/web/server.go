@@ -90,7 +90,12 @@ func withAccessLog(next http.Handler) http.Handler {
 }
 
 func (s *Server) pageData(r *http.Request) map[string]any {
-	return map[string]any{"Version": version.Display(), "Nav": requestNav(r)}
+	return map[string]any{
+		"AppName": version.Name,
+		"Slug":    version.Slug,
+		"Version": version.Display(),
+		"Nav":     requestNav(r),
+	}
 }
 
 func requestNav(r *http.Request) string {
