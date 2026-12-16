@@ -129,7 +129,7 @@ func (s *Server) mcpDocsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	host := r.Host
 	if host == "" {
-		host = "127.0.0.1:8080"
+		host = "127.0.0.1:7788"
 	}
 	data["MCPURL"] = scheme + "://" + host + mcpapi.StreamableHTTPPath
 	data["Tools"] = mcpapi.ListToolCatalog(s.store)

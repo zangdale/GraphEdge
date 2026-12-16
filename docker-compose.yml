@@ -1,0 +1,10 @@
+services:
+  graphedge:
+    build: .
+    image: graphedge:local
+    pull_policy: never
+    ports:
+      - "7788:7788"
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped

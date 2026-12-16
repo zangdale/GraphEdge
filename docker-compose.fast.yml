@@ -1,0 +1,6 @@
+# 与 docker-compose.yml 叠加：make docker-up-fast
+services:
+  graphedge:
+    build:
+      context: .
+      dockerfile: Dockerfile.runtime

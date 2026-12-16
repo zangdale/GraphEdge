@@ -1,0 +1,9 @@
+.git
+.github
+bin/graphedge
+data
+*.db
+config.json
+*.exe
+.cursor
+agent-transcripts

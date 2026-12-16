@@ -31,7 +31,7 @@ func InitConfig(filePath string) *Config {
 		return nil
 	}
 	if cfg.Listen == "" {
-		cfg.Listen = ":8080"
+		cfg.Listen = ":7788"
 	}
 	if cfg.Database.Driver == "" {
 		cfg.Database.Driver = "sqlite"
