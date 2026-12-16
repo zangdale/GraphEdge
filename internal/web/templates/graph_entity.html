@@ -29,27 +29,39 @@
     .modal.hidden { display:none; }
     .modal-backdrop { position:absolute; inset:0; background:rgba(28,25,23,.45); }
     .modal-panel {
-      position:relative; width:min(440px,100%); max-height:85vh; overflow:auto;
-      background:var(--card); border:1px solid var(--line); padding:18px 20px;
+      position:relative; width:min(520px,100%); max-height:min(85vh,640px);
+      display:flex; flex-direction:column; overflow:hidden;
+      background:var(--card); border:1px solid var(--line);
       box-shadow:0 12px 40px rgba(0,0,0,.12);
     }
-    .modal-panel h2 { margin:0 0 10px; font-size:16px; }
-    .edge-meta { font-size:13px; line-height:1.55; margin-bottom:12px; color:var(--ink); }
+    .modal-panel h2 {
+      margin:0; padding:18px 20px 10px; font-size:16px; flex-shrink:0;
+      overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+    }
+    .modal-body-scroll { flex:1; min-height:0; overflow:auto; padding:0 20px 12px; }
+    .edge-meta { font-size:13px; line-height:1.55; margin:0 0 4px; color:var(--ink); }
     .edge-meta dt { color:var(--muted); font-size:11px; margin-top:10px; }
-    .edge-meta dd { margin:0 4px 0 0; }
+    .edge-meta dd { margin:0 4px 0 0; word-break:break-word; overflow-wrap:anywhere; }
+    .edge-meta dd code { word-break:break-word; overflow-wrap:anywhere; }
     pre.props-json {
       margin:0; padding:10px; font-size:11px; font-family:"IBM Plex Mono",monospace;
       background:#f8f4ec; border:1px solid var(--line); overflow:auto; max-height:200px;
       white-space:pre-wrap; word-break:break-all;
     }
-    .modal-actions { display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap; margin-top:14px; }
+    .modal-actions {
+      flex-shrink:0; display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;
+      margin:0; padding:12px 20px 18px; border-top:1px solid var(--line); background:var(--card);
+    }
     button.ghost { background:#fff; color:var(--ink); border:1px solid var(--line); }
     button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
     .modal-actions a.btn-link {
-      display:inline-flex; align-items:center; height:36px; padding:0 12px; font-size:14px;
-      text-decoration:none; color:var(--ink); border:1px solid var(--line); background:#fff;
+      display:inline-flex; align-items:center; height:36px; max-width:min(160px,42vw);
+      padding:0 12px; font-size:14px; text-decoration:none; color:var(--ink);
+      border:1px solid var(--line); background:#fff;
+      overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
     }
     .modal-actions a.btn-link.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+    .modal-actions button { flex-shrink:0; }
   </style>
 </head>
 <body>
@@ -76,7 +88,9 @@
     <div class="modal-backdrop" data-close="1"></div>
     <div class="modal-panel" role="dialog" aria-labelledby="edge-modal-title">
       <h2 id="edge-modal-title">边详情</h2>
-      <dl class="edge-meta" id="edge-modal-body"></dl>
+      <div class="modal-body-scroll">
+        <dl class="edge-meta" id="edge-modal-body"></dl>
+      </div>
       <div class="modal-actions">
         <a class="btn-link" id="edge-modal-from" href="#">from 子图</a>
         <a class="btn-link" id="edge-modal-to" href="#">to 子图</a>
@@ -89,7 +103,9 @@
     <div class="modal-backdrop" data-close="1"></div>
     <div class="modal-panel" role="dialog" aria-labelledby="node-modal-title">
       <h2 id="node-modal-title">节点</h2>
-      <dl class="edge-meta" id="node-modal-body"></dl>
+      <div class="modal-body-scroll">
+        <dl class="edge-meta" id="node-modal-body"></dl>
+      </div>
       <div class="modal-actions">
         <button type="button" class="primary" id="node-modal-go">进入该节点子图</button>
         <button type="button" class="ghost" id="node-modal-close">关闭</button>
@@ -156,7 +172,9 @@
       closeEdgeModal();
       nodeModalTarget = nodeId;
       const st = nodeStatsInSubgraph(nodeId);
-      document.getElementById("node-modal-title").textContent = "节点 · " + nodeId;
+      const nodeTitle = document.getElementById("node-modal-title");
+      nodeTitle.textContent = "节点 · " + nodeId;
+      nodeTitle.title = nodeId;
       document.getElementById("node-modal-body").innerHTML = `
         <dt>节点 id</dt><dd><code>${esc(nodeId)}</code></dd>
         <dt>当前页中心</dt><dd>${nodeId === center ? "是" : "否"}</dd>
@@ -175,16 +193,22 @@
       const tagsHtml = tags.length
         ? tags.map((t) => `<span class="tag">${esc(t)}</span>`).join("")
         : "<span style='color:var(--muted)'>（无）</span>";
-      document.getElementById("edge-modal-title").textContent = "边 #" + e.id + " · " + e.relation;
+      const edgeTitle = document.getElementById("edge-modal-title");
+      edgeTitle.textContent = "边 #" + e.id + " · " + e.relation;
+      edgeTitle.title = edgeTitle.textContent;
       document.getElementById("edge-modal-body").innerHTML = `
         <dt>from → to</dt><dd>${esc(from)} → ${esc(to)}</dd>
         <dt>relation</dt><dd>${esc(e.relation)}</dd>
         <dt>tags</dt><dd>${tagsHtml}</dd>
         <dt>props</dt><dd><pre class="props-json">${esc(propsText)}</pre></dd>`;
-      document.getElementById("edge-modal-from").href = entityURL(from);
-      document.getElementById("edge-modal-from").textContent = "from · " + from;
-      document.getElementById("edge-modal-to").href = entityURL(to);
-      document.getElementById("edge-modal-to").textContent = "to · " + to;
+      const fromLink = document.getElementById("edge-modal-from");
+      fromLink.href = entityURL(from);
+      fromLink.textContent = "from 子图";
+      fromLink.title = from;
+      const toLink = document.getElementById("edge-modal-to");
+      toLink.href = entityURL(to);
+      toLink.textContent = "to 子图";
+      toLink.title = to;
       edgeModal.classList.remove("hidden");
       edgeModal.setAttribute("aria-hidden", "false");
       document.body.classList.add("modal-open");
